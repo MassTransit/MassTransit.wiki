@@ -1,5 +1,3 @@
-NOTE: This wiki is currently not updated regularly.
-
-The official MassTransit wiki is located at: "http://masstransit.pbworks.com":http://masstransit.pbworks.com
-
-The official MassTransit web site is located at: "http://MassTransit-Project.com":http://masstransit-project.com/
+This is a forked repository. Have a look at
+        "phatboyg's MassTransit wiki":/phatboyg/MassTransit
+        for more information.
