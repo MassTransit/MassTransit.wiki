@@ -1,0 +1,1 @@
+Mailing list: [[http://groups.google.com/group/masstransit-discuss]]

@@ -1,3 +1,0 @@
-This is a forked repository. Have a look at
-        "phatboyg's MassTransit wiki":/phatboyg/MassTransit
-        for more information.
