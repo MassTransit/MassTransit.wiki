@@ -53,7 +53,7 @@ To receive messages on a queue, a _receive endpoint_ is created. To configure a 
 
     configurator.ReceiveEndpoint(host, "input_queue_name", e =>
         {
-            // register a message handler on the endpoint
+            // connect a message handler on the endpoint
             e.Handler<MyMessage>(async context =>
                 {
                     Console.WriteLine("Received: {0}", context.Message.Text);
@@ -62,6 +62,95 @@ To receive messages on a queue, a _receive endpoint_ is created. To configure a 
             // specify the prefetch count for the RabbitMQ server
             e.PrefetchCount = 32;
         });
+
+The above endpoint adds a message handler for MyMessage, which is just a class. Instead of only a handler, a consumer can be added.
+
+### Consumers
+
+    class MyMessageLogger :
+        IConsumer<MyMessage>
+    {
+        Stream _stream;
+
+        public MyMessageConsumer(string filePath)
+        {
+            _stream = new FileStream(filePath, FileMode.Append, 
+                FileAccess.Write, FileShare.None, bufferSize: 4096,
+                useAsync: true);
+        }
+
+        public async Task Consume(ConsumeContext<MyMessage> context)
+        {
+            var bytes = Encoding.UTF8.GetBytes(context.Text);
+
+            await _stream.WriteAsync(bytes, 0, bytes.Length);
+        }
+    }
+
+The consumer above writes the text of the message to a file, asynchronously using the _WriteAsync_ method. Any async methods can be called, or even composed via middleware, during message consumption.
+
+To connect the consumer to a receive endpoint, the _Consumer_ method is used.
+ 
+    configurator.ReceiveEndpoint(host, "log_queue", e =>
+        {
+            // connect a consumer with a simple consumer factory method
+            e.Consumer(() => new MyMessageLogger(@"c:\log.txt"););
+        });
+
+## Middleware
+
+The message log above is an example of how a consumer could be created, but this concern is more directly addressed using middleware. For instance, to write to a log on any message, middleware could be added to the pipeline for either the entire bus, or only the receive endpoint as shown.
+
+    configurator.ReceiveEndpoint(host, "input_queue", e =>
+        {
+            e.UseLog(Console.Out, async context =>
+                string.Format("Message Received: {0}",
+                string.Join(",", context.SupportedMessageTypes)));
+
+            // connect a consumer with a default constructor
+            e.Consumer<MyMessageConsumer>();
+        });
+
+This inserts the _Log_ filter into the consumer message pipeline, so it is invoked before the message consumer. Because it's a filter and part of the pipeline, it can perform real work around the message consumer. Many slick filters can be created, including transaction management, resource tracking, etc.
+
+## Filters
+
+A filter is a middleware component. The log filter above is shown below.
+    
+    public class LogFilter<T> :
+        IFilter<T>
+        where T : class, PipeContext
+    {
+        readonly Func<T, Task<string>> _formatter;
+        readonly TextWriter _writer;
+
+        public LogFilter(TextWriter writer, Func<T, Task<string>> formatter)
+        {
+            _writer = writer;
+            _formatter = formatter;
+        }
+
+        Task IFilter<T>.Send(T context, IPipe<T> next)
+        {
+            Task logTask = CreateLogTask(context);
+
+            return Task.WhenAll(logTask, next.Send(context));
+        }
+
+        public bool Inspect(IPipeInspector inspector)
+        {
+            return inspector.Inspect(this);
+        }
+
+        async Task CreateLogTask(T context)
+        {
+            string text = await _formatter(context);
+
+            await _writer.WriteLineAsync(text);
+        }
+    }
+
+Filters are fully asynchronous, and have full control over the flow in the pipeline. In this example, the file is written to asynchronously at the same time that the message consumer is also being invoked, using the _Task.WhenAll_ method to await both the log task and the _next_ filter in the pipeline (which in this case is the consumer, but could also be another filter).
 
 ## Shutting Down
 
